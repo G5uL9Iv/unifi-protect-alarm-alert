@@ -15,7 +15,7 @@ flowchart LR
 ```
 
 > [!IMPORTANT]
-> **This project is not maintained.** It works as described here and was last checked in December 2026. Updates will be rare, and questions, issues and pull requests may never be answered. You are welcome to [make it your own](CONTRIBUTING.md). If you rely on it, [keeping it up to date](docs/DEPLOYMENT.md#updating-undoing-changing-secrets) is up to you.
+> **This project is not maintained.** It was last checked in December 2026 with automated tests that use a stand-in for Twilio. The 1.x releases have not been run against a real Twilio account, UniFi console or DigitalOcean app, so trigger a real test alarm before you rely on it. Updates will be rare, and questions, issues and pull requests may never be answered. You are welcome to [make it your own](CONTRIBUTING.md). If you rely on it, [keeping it up to date](docs/DEPLOYMENT.md#updating-undoing-changing-secrets) is up to you.
 
 > [!WARNING]
 > **This does not call 911 or any emergency service, and it is not a monitored alarm.** Your internet, your host, Twilio and the phone networks can each fail. Use it in addition to proper alarms and emergency services, never instead of them.
