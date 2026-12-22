@@ -258,16 +258,17 @@ Not working? See [Troubleshooting](TROUBLESHOOTING.md).
 
 An alarm that fails silently is worse than none. Set up both:
 
-**A daily self-test text.** Use a free scheduler such as [cron-job.org](https://cron-job.org) to call this once a day:
+**A daily self-test text.** On a Linux computer or Mac that is always on, run `crontab -e` and add this line. It asks for the text every day at 9:00.
 
-| Setting | Value |
-|---|---|
-| Address | `https://YOUR-APP.ondigitalocean.app/heartbeat` |
-| Method | POST |
-| Header | `X-Webhook-Token`: your webhook secret |
-| Notify me on failure | on |
+```
+0 9 * * * curl -fsS -m 30 -X POST -H "X-Webhook-Token: YOUR_WEBHOOK_SECRET" https://YOUR-APP.ondigitalocean.app/heartbeat
+```
 
-You get a "self-test OK" text every day. **The day it does not arrive, something is broken:** an empty Twilio balance, an expired key, a stopped app. The scheduler holds your webhook secret, so use a strong password there.
+No such computer? App Platform has [scheduled jobs](https://docs.digitalocean.com/products/app-platform/how-to/manage-jobs/), which keep the secret inside DigitalOcean and are billed while they run. This project has not tested that route.
+
+Think twice before giving the secret to a free online scheduler: whoever holds it can send alerts and spend your Twilio balance. [cron-job.org](https://cron-job.org), for one, [asks users not to send secrets](https://cron-job.org/en/tos/) and [does not check certificates](https://cron-job.org/en/faq/).
+
+You get a "self-test OK" text every day. **The day it does not arrive, something is broken:** an empty Twilio balance, an expired key, a stopped app, or the computer that runs the schedule.
 
 **An uptime check.** Point a free monitor such as [UptimeRobot](https://uptimerobot.com) at `/health`.
 
