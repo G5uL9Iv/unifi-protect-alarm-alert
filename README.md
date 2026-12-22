@@ -99,7 +99,7 @@ Give each alarm its own name after `?a=`. **Do not use spaces in it:** a web add
 
 | Address | Token? | What it does |
 |---|---|---|
-| `GET` or `POST /alert` | yes | Sends the alert. |
+| `GET` or `POST /alert` | yes | Sends the alert. `/panic` does the same. |
 | `GET` or `POST /heartbeat` | yes | Sends one "system OK" text to `HEARTBEAT_TO`. |
 | `GET /health` | no | Says the server is up. Sends nothing. |
 | `POST /twilio-status` | Twilio's signature | Receives Twilio's delivery reports and logs failures. |

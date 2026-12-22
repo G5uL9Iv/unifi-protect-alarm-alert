@@ -49,7 +49,7 @@ Twilio sends the texts and places the calls.
 
 **3. Buy a phone number** that can do both **Voice** and **SMS**. Read step 5 first if you will text US phones. 📝 *Write down the number, as `+` and country code: `+12025550199`.*
 
-**4. Create an API key.** In the Console, open **Settings → Account settings → API keys & auth tokens → Create API key**. (Older Console: **Admin → Account management → API keys & tokens**.) Choose the type **Standard**. A **Restricted** key that may only create messages and calls is safer still, if you are comfortable setting permissions.
+**4. Create an API key.** In the Console, open **Settings → Account settings → API keys & auth tokens → Create API key**. (Older Console: **Admin → Account management → API keys & tokens**.) Choose the type **Standard**. A [**Restricted** key](https://www.twilio.com/docs/iam/api-keys/restricted-api-keys) that may only create messages and calls is safer still, if you are comfortable setting permissions.
 
 📝 *Write down all four:*
 
