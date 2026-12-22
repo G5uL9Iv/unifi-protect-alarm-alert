@@ -4,7 +4,7 @@ From nothing to a ringing phone, using Twilio, DigitalOcean and UniFi Protect. Y
 
 **Time:** about 45 minutes of work, plus up to 7 business days waiting for Twilio's approval. US texting can take longer.
 
-**Cost:** about $5 a month for DigitalOcean and $1 to $2 a month for a Twilio number, plus a few cents per alert. US texting has extra fees (Part 1, step 5).
+**Cost:** about $5 a month for DigitalOcean and about $1.15 (local) or $2.15 (toll-free) a month for a Twilio number, plus a few cents per alert. US texting has extra fees (Part 1, step 5).
 
 > [!IMPORTANT]
 > **This project is not maintained.** The steps were checked in December 2026. Menus, prices and rules at Twilio, DigitalOcean and UniFi change, and nobody may update this guide. Plan to [look after your copy yourself](#updating-undoing-changing-secrets).
@@ -64,7 +64,7 @@ Twilio sends the texts and places the calls.
 
 | Your situation | Choose |
 |---|---|
-| In the US or Canada, **no** business tax number | A **local** number with [A2P 10DLC Sole Proprietor](https://help.twilio.com/articles/9550596959643). About $4 plus $15 once, and $2 a month. Needs a US or Canadian address and mobile number. |
+| In the US or Canada, **no** business tax number | A **local** number with [A2P 10DLC Sole Proprietor](https://help.twilio.com/articles/9550596959643). About $4.50 plus $15 once, and $2 a month. Needs a US or Canadian address and mobile number. |
 | You have a business number (such as an EIN) | A **toll-free** number with [toll-free verification](https://help.twilio.com/articles/5377174717595), or standard A2P 10DLC. Toll-free also asks for a website with a privacy policy and terms ([checklist](https://help.twilio.com/articles/13264118705051)). |
 | Outside the US and Canada, texting your own country | Check [Twilio's rules for your country](https://www.twilio.com/en-us/guidelines/sms). |
 
