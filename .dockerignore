@@ -1,0 +1,5 @@
+# Only these files are needed to build the image; nothing else is sent to Docker.
+*
+!package.json
+!package-lock.json
+!src

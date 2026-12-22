@@ -1,0 +1,88 @@
+# DigitalOcean App Platform settings for this app ("app spec").
+#
+# USE THIS FILE ONCE, to create the app:
+#     doctl apps create --spec .do/app.yaml
+#
+# DO NOT use it to UPDATE an app that is already running. An update replaces ALL
+# settings, so it would wipe the secrets you entered in the control panel. Change
+# settings in the control panel, or start from the live copy:
+#     doctl apps spec get <APP_ID> > app.current.yaml     (this file is git-ignored)
+#     ...edit app.current.yaml...
+#     doctl apps update <APP_ID> --spec app.current.yaml
+#
+# There are deliberately no secrets here, not even example ones. Add them in the
+# control panel after creating the app. Until then the app runs but refuses every
+# alarm, which is the safe state. See docs/DEPLOYMENT.md, Part 3.
+
+name: unifi-protect-alarm-alert        # your choice: lowercase letters, numbers, dashes
+region: nyc                    # list the options with: doctl apps list-regions
+
+alerts:                        # DigitalOcean emails you if...
+  - rule: DEPLOYMENT_FAILED    # ...a new version could not start
+  - rule: DOMAIN_FAILED
+
+# Answers must always come from the app, never from a cache in front of it.
+disable_edge_cache: true
+
+services:
+  - name: web
+    dockerfile_path: Dockerfile
+    github:
+      repo: YOUR-GITHUB-USERNAME/unifi-protect-alarm-alert   # <-- change this
+      branch: main
+      deploy_on_push: true     # every push to main goes live; false = deploy by hand
+
+    # MUST STAY 1. The app remembers recent alerts in memory. Two copies would not
+    # share that memory, and people would be called twice.
+    instance_count: 1
+    instance_size_slug: apps-s-1vcpu-0.5gb           # the smallest size is plenty
+    http_port: 8080
+
+    # On a restart, let an alert that is being sent finish. The app itself stops
+    # after at most 30 seconds, so this must be higher than that.
+    termination:
+      grace_period_seconds: 40
+
+    # A new version only takes over once this works.
+    health_check:
+      http_path: /health
+      initial_delay_seconds: 5
+      period_seconds: 10
+      timeout_seconds: 5
+      failure_threshold: 5
+
+    # After that, restart the app if it stops answering.
+    liveness_health_check:
+      http_path: /health
+      initial_delay_seconds: 15
+      period_seconds: 30
+      timeout_seconds: 5
+      failure_threshold: 3
+
+    # Everything is RUN_TIME: given to the running app, never to the build, so no
+    # value can end up in a build log. Every setting is explained in
+    # docs/CONFIGURATION.md.
+    envs:
+      - key: PUBLIC_BASE_URL
+        scope: RUN_TIME
+        value: ${APP_URL}      # DigitalOcean fills in the app's own address
+      - key: ALERT_MESSAGE
+        scope: RUN_TIME
+        value: "EMERGENCY: {alarm} was triggered. Please respond now."
+      - key: CALL_MESSAGE
+        scope: RUN_TIME
+        value: "Emergency alert. {alarm} was triggered. Please respond now."
+
+      # ADD THESE IN THE CONTROL PANEL, each with "Encrypt" ticked:
+      #   WEBHOOK_SECRET   TWILIO_ACCOUNT_SID   TWILIO_API_KEY_SID
+      #   TWILIO_API_KEY_SECRET   TWILIO_AUTH_TOKEN   TWILIO_SMS_FROM
+      #   CONTACTS_JSON   HEARTBEAT_TO
+      # Optional, not secret: ALARM_ALLOWLIST
+
+ingress:
+  rules:
+    - match:
+        path:
+          prefix: /
+      component:
+        name: web

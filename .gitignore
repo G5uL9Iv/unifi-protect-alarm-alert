@@ -1,0 +1,19 @@
+# Dependencies (restore with: npm install)
+node_modules/
+
+# Secrets and personal settings. Never commit these.
+.env
+.env.*
+!.env.example
+*.local.yaml
+app.current.yaml
+*.pem
+*.key
+
+# Archives, logs, editor and OS files
+*.zip
+*.tar.gz
+*.log
+.DS_Store
+.idea/
+.vscode/

@@ -1,0 +1,175 @@
+// Server: HTTP only. Every decision is made in alarm.mjs.
+//
+//   GET|POST /alert         an alarm from UniFi (needs the token)
+//   GET|POST /heartbeat     self-test: sends one "system OK" text (needs the token)
+//   GET      /health        "the server is up"; no token, sends nothing
+//   POST     /twilio-status Twilio's delivery reports (signature-checked)
+//
+// Run exactly ONE copy: recent alerts are remembered in memory (see repeats.mjs).
+
+import http from 'node:http';
+import { handleAlarm, sendHeartbeat, isRequestAuthorized } from './alarm.mjs';
+import { validateConfig } from './config-check.mjs';
+import { validateTwilioSignature, explainTwilioError } from './twilio.mjs';
+
+const PORT = process.env.PORT || 8080;
+const MB = 1024 * 1024;
+
+// Read a request body, up to `limit` bytes. This never rejects and never hangs: if
+// the body is too big, too slow or cut off, it resolves to '' so the alarm still
+// goes out (just without the body). UniFi's POST can carry a camera image.
+function readBody(req, limit, timeoutMs = 5000) {
+  return new Promise((resolve) => {
+    let chunks = [];
+    let size = 0;
+    let done = false;
+    const finish = (why) => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      if (why) console.warn(`request body ignored: ${why}`);
+      resolve(why ? '' : Buffer.concat(chunks).toString('utf8'));
+      chunks = [];
+    };
+    const timer = setTimeout(() => finish('took too long'), timeoutMs);
+    req.on('data', (chunk) => {
+      size += chunk.length;
+      if (done) return;
+      if (size <= limit) chunks.push(chunk);
+      else finish('too large');   // the rest is read and thrown away
+    });
+    req.on('end', () => finish());
+    req.on('close', () => finish(req.complete ? '' : 'connection closed early'));
+    req.on('error', () => {});   // 'close' always follows
+  });
+}
+
+// Parse a JSON body, tolerating an empty or non-JSON one (UniFi's GET has no body).
+function parseJsonBody(raw) {
+  try {
+    const value = JSON.parse(raw);
+    return value && typeof value === 'object' ? value : {};
+  } catch {
+    return {};
+  }
+}
+
+function sendJson(res, statusCode, body, headers = {}) {
+  if (res.headersSent || res.destroyed) return;
+  res.writeHead(statusCode, {
+    'content-type': 'application/json',
+    'cache-control': 'no-store',   // a cached /alert answer would swallow an alarm
+    ...headers,
+  });
+  res.end(typeof body === 'string' ? body : JSON.stringify(body));
+}
+
+// Refuse without reading the body, so strangers can't make us store anything.
+function forbid(res) {
+  sendJson(res, 403, { error: 'forbidden' }, { connection: 'close' });
+}
+
+async function twilioStatus(req, res) {
+  const params = {};
+  for (const [k, v] of new URLSearchParams(await readBody(req, 64 * 1024))) {
+    // Keep repeated names as a list, so what we log is exactly what was signed.
+    params[k] = Object.hasOwn(params, k) ? [].concat(params[k], v) : v;
+  }
+  const verdict = validateTwilioSignature(req.headers['x-twilio-signature'], params);
+  if (verdict === 'invalid') {
+    console.error('twilio-status: REJECTED — bad or missing X-Twilio-Signature');
+    return forbid(res);
+  }
+  // Log only values of the expected shape; anything else could forge log lines.
+  const pick = (names, shape) =>
+    names.map((n) => params[n]).find((v) => typeof v === 'string' && shape.test(v)) || '';
+  const status = pick(['MessageStatus', 'CallStatus'], /^[a-z-]{1,20}$/) || 'unknown';
+  const sid = pick(['MessageSid', 'CallSid'], /^[A-Z]{2}[0-9a-fA-F]{32}$/);
+  const errorCode = pick(['ErrorCode'], /^\d{1,6}$/);
+  const failed = errorCode || ['failed', 'undelivered', 'busy', 'no-answer', 'canceled'].includes(status);
+  const hint = explainTwilioError(errorCode);
+  console[failed ? 'error' : 'log'](
+    `twilio-status${verdict === 'skipped' ? ' (unverified)' : ''}: ${status}` +
+      `${errorCode ? ' errorCode=' + errorCode : ''} sid=${sid}${hint ? ' — ' + hint : ''}`
+  );
+  res.writeHead(204);
+  res.end();
+}
+
+async function route(req, res) {
+  // Tolerate //alert, /alert/ and /Alert: a small typo must not lose an alarm.
+  const [rawPath, ...rest] = req.url.split('?');
+  const path = (rawPath.replace(/\/{2,}/g, '/').replace(/(.)\/$/, '$1')).toLowerCase();
+  const query = Object.fromEntries(new URLSearchParams(rest.join('?')));
+
+  if (path === '/health' && (req.method === 'GET' || req.method === 'HEAD')) {
+    return sendJson(res, 200, { status: 'ok', time: new Date().toISOString() });
+  }
+  if (path === '/twilio-status' && req.method === 'POST') return twilioStatus(req, res);
+
+  const authorized = isRequestAuthorized({ query, headers: req.headers });
+
+  if (path === '/alert') {
+    // Without a valid token, handleAlarm logs it and answers 403; skip the body.
+    const raw = authorized && req.method !== 'GET' ? await readBody(req, 5 * MB) : '';
+    const result = await handleAlarm({ method: req.method, query, body: parseJsonBody(raw), headers: req.headers });
+    return result.statusCode === 403 ? forbid(res) : sendJson(res, result.statusCode, result.body);
+  }
+
+  if (path === '/heartbeat' && (req.method === 'POST' || req.method === 'GET')) {
+    if (!authorized) return forbid(res);
+    const result = await sendHeartbeat();
+    return sendJson(res, result.statusCode, result.body);
+  }
+
+  // Someone with the right token is probably a misconfigured alarm: say so.
+  if (authorized) console.error('request with a valid token to an unknown address; check the webhook URL (it should end in /alert)');
+  return sendJson(res, 404, { error: 'not_found' });
+}
+
+// Requests still being handled. An alarm keeps running even if UniFi disconnects,
+// so shutdown waits for this list, not just for open connections.
+const inFlight = new Set();
+
+export const server = http.createServer((req, res) => {
+  const job = route(req, res)
+    .catch((err) => {
+      // The error's NAME only: its text can quote request data.
+      console.error('request error:', err?.name || 'unknown');
+      sendJson(res, 500, { error: 'internal_error' });
+    })
+    .finally(() => inFlight.delete(job));
+  inFlight.add(job);
+});
+// Node refuses a malformed request before route() ever sees it. The likely cause is a
+// space in the webhook URL, so log it: otherwise that alarm would vanish silently.
+server.on('clientError', (err, socket) => {
+  if (err.code === 'ECONNRESET' || !socket.writable) return socket.destroy();
+  if (String(err.code).startsWith('HPE_')) {
+    console.error('unreadable request refused; if an alarm is missing, check its webhook URL for spaces (use - or %20)');
+  }
+  socket.end('HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n');
+});
+server.headersTimeout = 10_000;    // drop clients that dribble their request in
+server.requestTimeout = 20_000;
+
+// Listen on 0.0.0.0, not localhost: inside a container, localhost is unreachable
+// from outside and the host's health check would fail.
+server.listen(PORT, '0.0.0.0', () => {
+  console.log(`unifi-protect-alarm-alert listening on port ${server.address().port}`);
+  validateConfig();
+});
+
+// On a restart or deploy, let alerts that are already going out finish. The host
+// must allow a little longer than this (.do/app.yaml sets 40 seconds).
+const SHUTDOWN_LIMIT_MS = 30_000;
+for (const sig of ['SIGTERM', 'SIGINT']) {
+  process.on(sig, () => {
+    console.log(`received ${sig}, finishing ${inFlight.size} request(s)`);
+    setTimeout(() => process.exit(1), SHUTDOWN_LIMIT_MS).unref();
+    server.close(async () => {
+      await Promise.allSettled([...inFlight]);
+      process.exit(0);
+    });
+  });
+}

@@ -1,0 +1,29 @@
+# UniFi Protect Alarm Alert
+
+> Self-hosted webhook service that turns UniFi Protect Alarm Manager events into SMS messages and phone calls through Twilio. One Node.js container, one dependency, no Home Assistant or other hub. A supplement to, never a replacement for, emergency services or monitored alarms. MIT license. Not maintained since December 2026: updates are rare and support is not offered.
+
+## Use it
+
+- [README](README.md): what it does, who it is for, quick start
+- [Deployment guide](docs/DEPLOYMENT.md): Twilio, DigitalOcean and UniFi, step by step
+- [Settings](docs/CONFIGURATION.md): every environment variable and its default
+- [Hosting](docs/HOSTING.md): home, DigitalOcean, Render, Fly.io, Cloud Run, Cloudflare Workers
+- [Troubleshooting](docs/TROUBLESHOOTING.md): answers, log lines and Twilio error codes
+
+## Work on it
+
+- [Changing this project](CONTRIBUTING.md): how to make your own version
+- [AGENTS](AGENTS.md): commands, rules and definition of done; start here to change code
+- [Architecture](docs/ARCHITECTURE.md): how an alarm is handled and what must stay true
+- [Other messaging services](docs/MESSAGING-OPTIONS.md): alternatives to Twilio and how to add one
+- [Roadmap](docs/ROADMAP.md): ideas not built yet
+
+## Source
+
+- [src/server.mjs](src/server.mjs): the web server, where the app starts
+- [src/alarm.mjs](src/alarm.mjs): handles one alarm from start to finish
+- [src/repeats.mjs](src/repeats.mjs): new alarm or repeat?
+- [src/messages.mjs](src/messages.mjs): what people read and hear
+- [src/twilio.mjs](src/twilio.mjs): sending, retries, delivery reports, error explanations
+- [src/settings.mjs](src/settings.mjs): environment variables
+- [src/config-check.mjs](src/config-check.mjs): the check at startup
