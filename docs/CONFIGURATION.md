@@ -64,7 +64,7 @@ Write the names exactly as they are after `?a=`, for example `Front-door,Smoke`.
 |---|---|---|
 | `CALL_MODE` | `say` | `say`: speak the message. `pager`: ring, then silence. `bridge`: speak, then join everyone who answers in one conference call. |
 | `CALL_VOICE` | `Polly.Joanna-Neural` | Any [Twilio voice](https://www.twilio.com/docs/voice/twiml/say/text-speech). |
-| `CALL_LOOP` | `3` | How many times to repeat the message. |
+| `CALL_LOOP` | `3` | How many times the message is spoken. `0` or a typo means `3`. |
 | `CALL_TIME_LIMIT_SECONDS` | Twilio's limit | Longest a call may last. Set it with `bridge`, which is billed per person per minute. |
 | 🔒 `TWILIO_CALL_FROM` | `TWILIO_SMS_FROM` | A different number to call from. |
 

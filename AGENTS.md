@@ -47,7 +47,7 @@ Read "Must stay true" in `docs/ARCHITECTURE.md` before changing anything in `src
 3. No names, phone numbers or secrets in logs or responses. Log `safeCode(err)`, never `err.message`.
 4. Send with the API key only. The Auth Token only checks signatures.
 5. Escape everything that goes into TwiML with `xmlEscape()`. Pass caller-supplied text through `cleanText()` before logging it.
-6. If nobody was reached, release the cooldown.
+6. Every alert that `shouldAlert()` lets through must call `finish(reached)` exactly once. `finish(false)` cancels the cooldown and lets a waiting press take over.
 7. No new dependency if a few lines of standard library will do.
 8. No real phone numbers, keys, names or addresses anywhere in the repository, commit messages included. Use numbers from the `202-555-01xx` range.
 
@@ -57,7 +57,7 @@ Read "Must stay true" in `docs/ARCHITECTURE.md` before changing anything in `src
 - Add a test that fails without it. For a "still alerts" rule, assert that something was **sent**, not only the status code.
 - Update every document that describes the behavior: `docs/CONFIGURATION.md`, `.env.example`, and `docs/USING-IT.md`, `docs/DEPLOYMENT.md`, `docs/DEPLOY-AT-HOME.md` or `README.md` if users see it.
 - For anything users notice: raise the version in `package.json` and `package-lock.json`, and add an entry to `CHANGELOG.md`. `npm test` fails if the three disagree.
-- A release is a tag named `v` plus that version, on `main`: `git tag v1.1.0 && git push origin v1.1.0`. `.github/workflows/release.yml` then checks the tag, runs the tests and publishes the CHANGELOG entry as a GitHub release.
+- A release is a tag named `v` plus that version, on `main`, for example `git tag v1.2.3 && git push origin v1.2.3`. `.github/workflows/release.yml` then checks the tag, runs the tests and publishes the CHANGELOG entry as a GitHub release.
 - Check current Twilio, DigitalOcean and UniFi documentation instead of relying on memory. All three have changed rules that broke this project's docs before.
 - Write for a reader who runs servers but does not program. Plain words, short sentences.
 
@@ -66,6 +66,9 @@ Read "Must stay true" in `docs/ARCHITECTURE.md` before changing anything in `src
 - `/panic` is a second name for `/alert`. Existing alarms use it, so keep it.
 - Each alarm name has its own burst window and cooldown (`COOLDOWN_SCOPE=global` shares one).
 - A raw space in the webhook URL never reaches `route()`: Node answers 400. `clientError` in `src/server.mjs` logs it.
+- A repeat that arrives while its alert is still being sent is not answered until that alert ends (`src/repeats.mjs`). In tests, hold the fake Twilio's sends open to reproduce this.
+- Every answer carries `Connection: close`. Do not add keep-alive: a reused idle connection is a way to lose an alarm.
+- Never start the app with made-up credentials and then call `/alert` with the right token: it would contact Twilio. `/health` and a wrong token are safe.
 - Wiring (secret, credentials, senders) is read once at import. Everything else is read when needed. Tests rely on this: set the wiring before importing anything from `src/`, and use `withEnv()` for the rest.
 - Functions ending in `ForTest` exist only for tests.
 - The Twilio SDK throws **immediately**, not as a rejected promise, when a required value is missing. `send()` handles this. Do not call `messages.create` outside it.

@@ -1,6 +1,6 @@
 // Messages: what people read and hear.
 
-import { env, callMode } from './settings.mjs';
+import { env, whole, callMode } from './settings.mjs';
 
 const DEFAULT_ALERT_MESSAGE = 'EMERGENCY: a monitored alarm was triggered. Please respond now.';
 const DEFAULT_CALL_MESSAGE = 'Emergency alert. A monitored alarm was triggered. Please respond now.';
@@ -63,9 +63,9 @@ export function buildCallTwiml(roomName, alarmName = '') {
     );
   }
 
-  // mode === 'say'
-  let loop = parseInt(process.env.CALL_LOOP, 10);
-  if (!Number.isFinite(loop) || loop < 1) loop = 3;
+  // mode === 'say'. In TwiML, loop="0" means "repeat until someone hangs up" and
+  // 1000 is the most Twilio does, so 0 and a typo fall back to 3.
+  const loop = whole('CALL_LOOP', 3, 1000) || 3;
   return (
     '<?xml version="1.0" encoding="UTF-8"?><Response>' +
     '<Pause length="1"/>' +

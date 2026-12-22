@@ -44,6 +44,7 @@ test('/alert, /panic and small typos in the address all alert; answers are never
     const r = await fetch(base + path, { headers: auth });
     assert.equal((await r.json()).status, 'sent', path);
     assert.equal(r.headers.get('cache-control'), 'no-store');
+    assert.equal(r.headers.get('connection'), 'close', 'a reused connection could lose the next alarm');
     assert.equal(sent.length, 2, path);
   }
   assert.equal((await fetch(`${base}/nope`, { headers: auth })).status, 404);
@@ -171,6 +172,16 @@ test('shutdown is not held up by a caller that keeps its connection open', async
   assert.equal(await answered, 200, 'the caller still gets its answer');
   assert.equal(exitCode, 0);
   assert.ok(Date.now() - started < 3000, 'it stopped as soon as the alert was done');
+});
+
+test('an error that nothing catches lets the alert finish, then exits so the host restarts the app', async (t) => {
+  const app = await startApp(t, 300, `setTimeout(() => { throw new Error('stray +12025550101'); }, 50)`);
+  const r = await fetch(`http://127.0.0.1:${app.port}/alert`, { headers: auth });
+  assert.equal((await r.json()).status, 'sent');
+  const [exitCode] = await once(app.child, 'exit');
+  assert.equal(exitCode, 1, 'a failure, so that the host starts it again');
+  assert.match(app.out, /unexpected error; restarting after 1 request\(s\) finish: Error/);
+  assert.ok(!app.out.includes('12025550101'), app.out);
 });
 
 test('a stray error elsewhere does not stop an alert that is going out, and is not quoted', async (t) => {

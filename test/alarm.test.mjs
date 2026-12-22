@@ -74,6 +74,16 @@ async function captureLogs(fn) {
 
 const twilioError = (status, code, message = 'x') => Object.assign(new Error(message), { status, code });
 const failWith = (err) => { fake.messages.create = fake.calls.create = async () => { throw err; }; };
+
+// Make every send wait until the test settles it. Returns the waiting sends, and
+// `working()`, which puts back a Twilio that answers at once.
+function holdSends() {
+  const held = [];
+  const { messages, calls } = { messages: fake.messages.create, calls: fake.calls.create };
+  fake.messages.create = fake.calls.create = () => new Promise((resolve, reject) => held.push({ resolve, reject }));
+  held.working = () => { fake.messages.create = messages; fake.calls.create = calls; };
+  return held;
+}
 const PHONE = /\+?\d[\d ().-]{8,}\d/;
 const NO_LIMITS = { BURST_WINDOW_SECONDS: '0', REALERT_COOLDOWN_SECONDS: '0' };
 
@@ -220,6 +230,23 @@ test('repeats: simultaneous requests are ONE alert', async () => {
   assert.equal(all.filter((r) => r.status === 'sent').length, 1);
 });
 
+test('repeats: a press made while an alert is still being sent waits for it, and stays a repeat when it works', async () => {
+  const held = holdSends();
+  const first = press('Smoke');
+  await sleep(20);
+  let answered = false;
+  const second = press('Smoke').then((r) => { answered = true; return r; });
+  await sleep(20);
+  assert.equal(answered, false, 'no answer before the first alert is known to have worked');
+  assert.equal(held.length, 4, 'and nothing is sent a second time meanwhile');
+  held.working();
+  assert.equal((await press('Front door')).status, 'sent', 'a different alarm does not wait');
+  held.forEach((send) => send.resolve({}));
+  assert.equal((await first).status, 'sent');
+  assert.equal((await second).reason, 'burst');
+  assert.equal(held.length + fake.log.length, 8, 'four sends for each of the two alarms');
+});
+
 test('repeats: both windows 0 alerts on every press', () => withEnv(NO_LIMITS, async () => {
   for (let i = 0; i < 3; i++) assert.equal((await press('Smoke')).status, 'sent');
 }));
@@ -280,6 +307,47 @@ test('failure: if nobody was reached, answer 502 and let the next press try agai
   fake.calls.create = calls;
   assert.equal((await press('Smoke')).status, 'sent');
 });
+
+test('failure: presses made while a failing alert is still being sent are not lost; exactly one takes over', async () => {
+  const held = holdSends();
+  const first = press('Smoke');
+  await sleep(20);
+  held.working();
+  const later = [press('Smoke'), press('SMOKE'), press('Smoke')];
+  await sleep(20);
+  assert.equal(fake.log.length, 0, 'nothing more is sent while the first alert may still work');
+  held.forEach((send) => send.reject(twilioError(401, 20003)));
+  assert.equal((await first).http, 502);
+  const statuses = (await Promise.all(later)).map((r) => r.status);
+  assert.deepEqual(statuses, ['sent', 'suppressed', 'suppressed']);
+  assert.deepEqual(fake.log.map((e) => e.type), ['sms', 'sms', 'call', 'call'], 'everyone is alerted once, not three times');
+});
+
+test('failure: if every waiting press fails too, each one tries in turn and the cooldown never starts', async () => {
+  failWith(twilioError(401, 20003));
+  const all = await Promise.all([press('Smoke'), press('Smoke'), press('Smoke')]);
+  assert.deepEqual(all.map((r) => r.http), [502, 502, 502]);
+  fake.messages.create = fake.calls.create = async () => ({});
+  assert.equal((await press('Smoke')).status, 'sent');
+});
+
+test('failure: a press waiting for a failing alert is counted once towards URGENT_REPRESS_COUNT', () =>
+  withEnv({ URGENT_REPRESS_COUNT: '3' }, async () => {
+    const held = holdSends();
+    const first = press('Smoke');
+    await sleep(20);
+    held.working();
+    const waiting = [press('Smoke'), press('Smoke')];
+    await sleep(20);
+    held.forEach((send) => send.reject(twilioError(401, 20003)));
+    assert.equal((await first).http, 502);
+    assert.deepEqual((await Promise.all(waiting)).map((r) => r.status), ['sent', 'suppressed']);
+    // The press that waited twice counted for nothing in the new alert: two more
+    // presses are repeats, and only the third forces an alert.
+    const seen = [];
+    for (let i = 0; i < 3; i++) seen.push((await press('Smoke')).status);
+    assert.deepEqual(seen, ['suppressed', 'suppressed', 'sent']);
+  }));
 
 test('failure: a partial failure is counted, and repeats are still limited', async () => {
   fake.messages.create = async () => { throw twilioError(400, 21610); };
@@ -401,6 +469,9 @@ test('call: everything placed in the script is escaped', async () => {
   const say = await withEnv(vars, () => buildCallTwiml());
   assert.match(say, /Front &amp; back &lt;door&gt; &quot;now&quot;/);
   assert.match(say, /loop="2"/);
+  for (const CALL_LOOP of ['0', '2m', '-1']) {
+    assert.match(await withEnv({ CALL_LOOP }, () => buildCallTwiml()), /loop="3"/, `CALL_LOOP=${CALL_LOOP} never loops forever`);
+  }
   const bridge = await withEnv({ ...vars, CALL_MODE: 'bridge' }, () => buildCallTwiml('room"><Hangup/>'));
   assert.ok(!say.includes('<Hangup/>') && !bridge.includes('<Hangup/>'));
 });
