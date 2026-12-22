@@ -102,6 +102,7 @@ DigitalOcean: your app → **Runtime Logs**. At home: `docker compose logs`.
 | `delivery failed: sms to contact 2, code 21610` | It did not work for the second person in your list. The reason follows. |
 | `ALERT FAILED — nobody was notified` | **Act on this now.** See [Troubleshooting](TROUBLESHOOTING.md). |
 | `unauthorized /alert attempt` | Someone used a wrong secret. If it happens whenever your alarm fires, UniFi has the wrong one. |
+| `unexpected error` | A fault in the app. It finishes the alerts that are going out, and restarts itself if it has to. Send a test afterwards. |
 
 Names and phone numbers never appear in the log.
 

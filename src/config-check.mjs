@@ -5,6 +5,8 @@ import {
   env, isPlaceholder, whole, limits, callMode, publicBaseUrl, getContacts, toE164, MAX_WINDOW_SECONDS,
 } from './settings.mjs';
 
+// Returns { ok, problems, notes }. A problem stops alerts and makes the self-test
+// fail; a note is only worth knowing. Reads the settings afresh on every call.
 export function checkConfig() {
   const problems = [];
   const notes = [];
@@ -52,7 +54,7 @@ export function checkConfig() {
     if (!v || isPlaceholder(v)) continue;
     if (/^\+1555/.test(toE164(v))) problems.push(`${name} is still an example phone number.`);
     else if (!(v.startsWith('+') && toE164(v))) {
-      notes.push(`${name} is not written as + country code and number. Twilio may refuse it.`);
+      notes.push(`${name} is not written as + country code and number. Unless it is a short code or a sender name, Twilio may refuse it.`);
     }
   }
   if (env('HEARTBEAT_TO') && !toE164(env('HEARTBEAT_TO'))) problems.push('HEARTBEAT_TO is not a usable phone number.');

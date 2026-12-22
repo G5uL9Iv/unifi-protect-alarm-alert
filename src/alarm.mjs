@@ -2,7 +2,7 @@
 //
 //   1. check the secret token
 //   2. check the alarm name against the allow-list, if there is one
-//   3. drop repeats
+//   3. drop repeats (a repeat of an alert that is still being sent waits for it)
 //   4. text and call everyone
 //
 // TWO RULES FOR THE WHOLE APP
@@ -68,49 +68,53 @@ export async function handleAlarm(request = {}) {
   const allow = env('ALARM_ALLOWLIST').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean);
   const listed = names.find((n) => allow.includes(n.toLowerCase()));
   const name = listed || names[0] || '';
-  if (allow.length > 0) {
-    if (names.length > 0 && !listed) {
-      console.warn(`ignored: alarm ${JSON.stringify(name)} is not in ALARM_ALLOWLIST`);
-      return reply(200, { status: 'ignored', reason: 'not_allowlisted' });
-    }
+  if (allow.length > 0 && names.length > 0 && !listed) {
+    console.warn(`ignored: alarm ${JSON.stringify(name)} is not in ALARM_ALLOWLIST`);
+    return reply(200, { status: 'ignored', reason: 'not_allowlisted' });
   }
   // Alarms without a name also share one cooldown, so point this out every time.
   if (!name) console.warn('no alarm name in the request; alerting anyway (add ?a=NAME to the URL)');
 
-  // 3) Limit repeats.
-  const decision = shouldAlert(name);
+  // 3) Limit repeats. A press made while an earlier alert for this alarm is still
+  // being sent waits here until that alert's outcome is known (see repeats.mjs).
+  const decision = await shouldAlert(name);
   if (!decision.alert) {
     console.log(`alarm ${JSON.stringify(name)} suppressed (${decision.reason})`);
     return reply(200, { status: 'suppressed', reason: decision.reason });
   }
 
-  // 4) Notify everyone.
-  let results;
+  // 4) Notify everyone. Whatever happens, tell repeats.mjs how it ended: reaching
+  // nobody cancels the cooldown, and presses that are waiting then try themselves.
+  let reached = false;
   try {
-    results = await notifyAll(getContacts(), name);
-  } catch (e) {
-    decision.release();
-    // Unusable settings end up here. Failed sends are counted below instead.
-    console.error('ALERT FAILED — nobody was notified. Read the CONFIG CHECK lines from startup.', safeCode(e));
-    return reply(500, { status: 'failed', sms: 0, calls: 0, failed: 0 });
-  }
+    let results;
+    try {
+      results = await notifyAll(getContacts(), name);
+    } catch (e) {
+      // Unusable settings end up here. Failed sends are counted below instead.
+      console.error('ALERT FAILED — nobody was notified. Read the CONFIG CHECK lines from startup.', safeCode(e));
+      return reply(500, { status: 'failed', sms: 0, calls: 0, failed: 0 });
+    }
 
-  const failures = results.filter((r) => !r.ok);
-  const sms = results.filter((r) => r.ok && r.kind === 'sms').length;
-  const calls = results.filter((r) => r.ok && r.kind === 'call').length;
-  for (const f of failures) {
-    const hint = explainTwilioError(f.code);
-    console.error(`delivery failed: ${f.kind} to contact ${f.contact}, code ${f.code}${hint ? ' — ' + hint : ''}`);
-  }
-  const counts = { sms, calls, failed: failures.length };
+    const failures = results.filter((r) => !r.ok);
+    const sms = results.filter((r) => r.ok && r.kind === 'sms').length;
+    const calls = results.filter((r) => r.ok && r.kind === 'call').length;
+    for (const f of failures) {
+      const hint = explainTwilioError(f.code);
+      console.error(`delivery failed: ${f.kind} to contact ${f.contact}, code ${f.code}${hint ? ' — ' + hint : ''}`);
+    }
+    const counts = { sms, calls, failed: failures.length };
 
-  if (sms + calls === 0) {
-    decision.release();   // so pressing again tries again
-    console.error('ALERT FAILED — nobody was notified', counts);
-    return reply(502, { status: 'failed', ...counts });
+    reached = sms + calls > 0;
+    if (!reached) {
+      console.error('ALERT FAILED — nobody was notified', counts);
+      return reply(502, { status: 'failed', ...counts });
+    }
+    console.log('ALERT handled', counts);
+    return reply(200, { status: 'sent', ...counts });
+  } finally {
+    decision.finish(reached);
   }
-  console.log('ALERT handled', counts);
-  return reply(200, { status: 'sent', ...counts });
 }
 
 // Self-test: text HEARTBEAT_TO. The TEXT ARRIVING is the proof; a 200 here only

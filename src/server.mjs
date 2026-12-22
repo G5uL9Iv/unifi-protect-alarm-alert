@@ -7,12 +7,15 @@
 //   POST     /twilio-status Twilio's delivery reports (signature-checked)
 //
 // Run exactly ONE copy: recent alerts are remembered in memory (see repeats.mjs).
+//
+// Never start this with made-up credentials and then call /alert with the right
+// token: it would contact Twilio. The tests replace Twilio with a fake first.
 
 import http from 'node:http';
 import { readFileSync } from 'node:fs';
 import { handleAlarm, sendHeartbeat, isRequestAuthorized } from './alarm.mjs';
 import { validateConfig } from './config-check.mjs';
-import { validateTwilioSignature, explainTwilioError } from './twilio.mjs';
+import { validateTwilioSignature, explainTwilioError, safeCode } from './twilio.mjs';
 
 const PORT = process.env.PORT || 8080;
 const MB = 1024 * 1024;
@@ -24,6 +27,13 @@ function appVersion() {
   } catch {
     return 'unknown';
   }
+}
+
+// What may be logged about an unexpected error: its name and code. Never its text,
+// which can quote request data or a phone number.
+function describe(err) {
+  const name = String(err?.name || 'unknown').replace(/[^\w.-]/g, '').slice(0, 40);
+  return err?.code == null && err?.status == null ? name : `${name} (${safeCode(err)})`;
 }
 
 // Read a request body, up to `limit` bytes. This never rejects and never hangs: if
@@ -65,24 +75,30 @@ function parseJsonBody(raw) {
   }
 }
 
-let stopping = false;   // true once the app has been told to stop
-
-function sendJson(res, statusCode, body, headers = {}) {
+// Every answer closes its connection. Alarms are rare, so a kept-open connection
+// saves nothing, and it has two costs: Node drops an idle one after 5 seconds, and a
+// sender that reuses it at that moment loses the request; and an open one delays a
+// stop.
+function send(res, statusCode, headers = {}, text = '') {
   if (res.headersSent || res.destroyed) return;
-  res.writeHead(statusCode, {
+  res.writeHead(statusCode, { connection: 'close', ...headers });
+  res.end(text);
+}
+
+function sendJson(res, statusCode, body) {
+  send(res, statusCode, {
     'content-type': 'application/json',
     'cache-control': 'no-store',   // a cached /alert answer would swallow an alarm
-    ...(stopping && { connection: 'close' }),   // or a kept-open connection delays the stop
-    ...headers,
-  });
-  res.end(typeof body === 'string' ? body : JSON.stringify(body));
+  }, typeof body === 'string' ? body : JSON.stringify(body));
 }
 
 // Refuse without reading the body, so strangers can't make us store anything.
 function forbid(res) {
-  sendJson(res, 403, { error: 'forbidden' }, { connection: 'close' });
+  sendJson(res, 403, { error: 'forbidden' });
 }
 
+// Twilio's delivery reports. Logging them is the only way a text that Twilio
+// accepted but could not deliver shows up in this app's log.
 async function twilioStatus(req, res) {
   const params = {};
   for (const [k, v] of new URLSearchParams(await readBody(req, 64 * 1024))) {
@@ -106,8 +122,7 @@ async function twilioStatus(req, res) {
     `twilio-status${verdict === 'skipped' ? ' (unverified)' : ''}: ${status}` +
       `${errorCode ? ' errorCode=' + errorCode : ''} sid=${sid}${hint ? ' — ' + hint : ''}`
   );
-  res.writeHead(204);
-  res.end();
+  send(res, 204);
 }
 
 async function route(req, res) {
@@ -151,8 +166,7 @@ const inFlight = new Set();
 export const server = http.createServer({ requireHostHeader: false }, (req, res) => {
   const job = route(req, res)
     .catch((err) => {
-      // The error's NAME only: its text can quote request data.
-      console.error('request error:', err?.name || 'unknown');
+      console.error('request error:', describe(err));
       sendJson(res, 500, { error: 'internal_error' });
     })
     .finally(() => inFlight.delete(job));
@@ -177,23 +191,35 @@ server.listen(PORT, '0.0.0.0', () => {
   validateConfig();
 });
 
-// A stray failed promise must not stop the app while an alert is going out. The
-// error's NAME only: its text can quote request data.
+// A stray failed promise must not stop the app while an alert is going out.
 process.on('unhandledRejection', (err) => {
-  console.error('unexpected error; the app keeps running:', err?.name || 'unknown');
+  console.error('unexpected error; the app keeps running:', describe(err));
 });
 
-// On a restart or deploy, let alerts that are already going out finish. The host
-// must allow a little longer than this (.do/app.yaml sets 40 seconds).
+// Stop, but let alerts that are already going out finish first, including ones whose
+// sender has hung up. The host must allow a little longer than the limit
+// (.do/app.yaml and compose.yaml set 40 seconds).
 const SHUTDOWN_LIMIT_MS = 30_000;
+function stop(exitCode) {
+  setTimeout(() => process.exit(1), SHUTDOWN_LIMIT_MS).unref();
+  // The callback runs once every connection has closed, also on a second signal.
+  server.close(async () => {
+    await Promise.allSettled([...inFlight]);
+    process.exit(exitCode);
+  });
+}
 for (const sig of ['SIGTERM', 'SIGINT']) {
   process.on(sig, () => {
     console.log(`received ${sig}, finishing ${inFlight.size} request(s)`);
-    stopping = true;
-    setTimeout(() => process.exit(1), SHUTDOWN_LIMIT_MS).unref();
-    server.close(async () => {
-      await Promise.allSettled([...inFlight]);
-      process.exit(0);
-    });
+    stop(0);
   });
 }
+
+// An error thrown where nothing catches it would end the app on the spot, together
+// with any alert it is sending. The app may be damaged, so it does not carry on: it
+// finishes what is going out and exits with a failure, and the host starts it again
+// (restart: unless-stopped in compose.yaml; App Platform does the same).
+process.on('uncaughtException', (err) => {
+  console.error(`unexpected error; restarting after ${inFlight.size} request(s) finish:`, describe(err));
+  stop(1);
+});

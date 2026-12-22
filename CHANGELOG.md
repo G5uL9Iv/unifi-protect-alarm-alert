@@ -2,6 +2,26 @@
 
 Versions follow [Semantic Versioning](https://semver.org/).
 
+## 1.1.1 (2026-12-22)
+
+### Fixed: alarms that could be lost
+
+- A press that arrived while an earlier one was still being sent was answered as a repeat straight away. If the earlier one then reached nobody, that press was lost. It now waits for the earlier alert's outcome: if that reached somebody it is a repeat as before, and if not it sends the alert itself. When several presses are waiting, one sends and the others wait for it, so nobody is called twice.
+- The app kept connections open for reuse, and dropped them after 5 idle seconds. A sender or proxy that reused one at that moment could lose its request. Every answer now closes its connection.
+- An error thrown where nothing caught it stopped the app at once, together with any alert it was sending. The app now finishes those alerts first, then exits so that the host starts it again.
+
+### Fixed
+
+- `CALL_LOOP` with a typo such as `2m` was read as `2`, although the startup check said the default was used. It now means `3`, like `0`. Values above 1000, Twilio's limit, are lowered to it.
+- The startup note about a sender without `+` no longer suggests that a short code or sender name is wrong.
+- Delivery reports are answered with a closed connection too, so they can no longer delay a stop.
+
+### Changed
+
+- A repeat is answered once the alert it repeats has been sent, instead of at once.
+- Unexpected errors are logged with their code as well as their name, for example `Error (EADDRINUSE)` when the port is taken. Their text is still never logged.
+- Documentation: answers of the self-test, what the app does about unexpected errors, the release workflow and the version test.
+
 ## 1.1.0 (2026-12-22)
 
 ### Fixed: alarms that could be lost

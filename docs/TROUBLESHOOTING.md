@@ -10,6 +10,14 @@ Near the top, look for `CONFIG CHECK`. Lines starting with `x` must be fixed. It
 curl -X POST -H "X-Webhook-Token: YOUR_WEBHOOK_SECRET" https://YOUR-APP/heartbeat
 ```
 
+| Answer | Meaning | What to do |
+|---|---|---|
+| `200 heartbeat_sent` | Twilio accepted the text. | It has worked when the text arrives. |
+| `429 too_soon` | A self-test was sent less than a minute ago. | Wait a minute. |
+| `500 config_problem` | The settings cannot work. | Read the `HEARTBEAT FAILED` lines in the log. |
+| `502 heartbeat_failed` | Twilio refused the text, or could not be reached. | Look up the `code` in section 4. |
+| `503 no_heartbeat_to` | `HEARTBEAT_TO` is empty. | Set it to your own mobile number. |
+
 ## 2. What did the app decide?
 
 ```mermaid
@@ -28,12 +36,13 @@ flowchart TD
 | Answer | Meaning | What to do |
 |---|---|---|
 | `200 sent` | Twilio accepted at least one text or call. | If `failed` is above 0, read the `delivery failed` lines. |
-| `200 suppressed` | This alarm alerted a moment ago. | Wait for the cooldown (2 minutes) when testing. |
+| `200 suppressed` | This alarm alerted a moment ago. The answer comes once that alert has been sent. | Wait for the cooldown (2 minutes) when testing. |
 | `200 ignored` | The name is not in `ALARM_ALLOWLIST`. | The log shows the name it received. Add it. |
 | `400 Bad Request` | The web address contains a space. | Use `-` or `%20` in the name after `?a=`. The log says `unreadable request`. |
 | `403 forbidden` | Wrong or missing token. | Copy `WEBHOOK_SECRET` into the UniFi header again. |
 | `404 not_found` | Wrong address. | It should end in `/alert`. If the token was right, the log says `unknown address`. |
 | `500 failed` | The settings cannot work. | Read `CONFIG CHECK`. |
+| `500 internal_error` | A fault in the app. The log says `request error`. | Trigger the alarm again. If it stays, that log line is what to put in an issue. |
 | `502 failed` | Twilio refused everything, or could not be reached. | Read the `delivery failed` lines. The next press tries again. |
 
 ## 3. Nothing in the log when the alarm fires
