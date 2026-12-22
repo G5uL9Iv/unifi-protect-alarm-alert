@@ -82,6 +82,13 @@ export function toE164(raw, defaultCountryCode = env('DEFAULT_COUNTRY_CODE') || 
   return /^[1-9]\d{7,14}$/.test(digits) ? '+' + digits : '';
 }
 
+// A sender written with a leading + is tidied like any other number, so that
+// "+1 202 555 0199" works. Anything else (a short code, a sender name) is passed
+// on as it is.
+export function tidySender(raw) {
+  return (raw.startsWith('+') && toE164(raw)) || raw;
+}
+
 // The effective call mode. An unrecognized value falls back to speaking.
 export function callMode() {
   const mode = env('CALL_MODE').toLowerCase();

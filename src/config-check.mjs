@@ -47,6 +47,14 @@ export function checkConfig() {
   if (wantsCall && missing('TWILIO_CALL_FROM') && missing('TWILIO_SMS_FROM')) {
     problems.push('No number to call from: set TWILIO_SMS_FROM (or TWILIO_CALL_FROM).');
   }
+  for (const name of ['TWILIO_SMS_FROM', 'TWILIO_CALL_FROM']) {
+    const v = env(name);
+    if (!v || isPlaceholder(v)) continue;
+    if (/^\+1555/.test(toE164(v))) problems.push(`${name} is still an example phone number.`);
+    else if (!(v.startsWith('+') && toE164(v))) {
+      notes.push(`${name} is not written as + country code and number. Twilio may refuse it.`);
+    }
+  }
   if (env('HEARTBEAT_TO') && !toE164(env('HEARTBEAT_TO'))) problems.push('HEARTBEAT_TO is not a usable phone number.');
 
   if (!publicBaseUrl()) {

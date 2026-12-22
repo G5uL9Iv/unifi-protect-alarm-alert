@@ -1,6 +1,7 @@
 // Server: HTTP only. Every decision is made in alarm.mjs.
 //
 //   GET|POST /alert         an alarm from UniFi (needs the token)
+//            /panic         does the same as /alert
 //   GET|POST /heartbeat     self-test: sends one "system OK" text (needs the token)
 //   GET      /health        "the server is up"; no token, sends nothing
 //   POST     /twilio-status Twilio's delivery reports (signature-checked)
@@ -8,12 +9,22 @@
 // Run exactly ONE copy: recent alerts are remembered in memory (see repeats.mjs).
 
 import http from 'node:http';
+import { readFileSync } from 'node:fs';
 import { handleAlarm, sendHeartbeat, isRequestAuthorized } from './alarm.mjs';
 import { validateConfig } from './config-check.mjs';
 import { validateTwilioSignature, explainTwilioError } from './twilio.mjs';
 
 const PORT = process.env.PORT || 8080;
 const MB = 1024 * 1024;
+
+// The version, for the startup line. Never worth failing over.
+function appVersion() {
+  try {
+    return JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version || 'unknown';
+  } catch {
+    return 'unknown';
+  }
+}
 
 // Read a request body, up to `limit` bytes. This never rejects and never hangs: if
 // the body is too big, too slow or cut off, it resolves to '' so the alarm still
@@ -54,11 +65,14 @@ function parseJsonBody(raw) {
   }
 }
 
+let stopping = false;   // true once the app has been told to stop
+
 function sendJson(res, statusCode, body, headers = {}) {
   if (res.headersSent || res.destroyed) return;
   res.writeHead(statusCode, {
     'content-type': 'application/json',
     'cache-control': 'no-store',   // a cached /alert answer would swallow an alarm
+    ...(stopping && { connection: 'close' }),   // or a kept-open connection delays the stop
     ...headers,
   });
   res.end(typeof body === 'string' ? body : JSON.stringify(body));
@@ -97,8 +111,9 @@ async function twilioStatus(req, res) {
 }
 
 async function route(req, res) {
-  // Tolerate //alert, /alert/ and /Alert: a small typo must not lose an alarm.
-  const [rawPath, ...rest] = req.url.split('?');
+  // Tolerate //alert, /alert/ and /Alert: a small typo must not lose an alarm. A
+  // proxy may send the whole address (http://host/alert), so drop that part first.
+  const [rawPath, ...rest] = req.url.replace(/^https?:\/\/[^/?#]*/i, '').split('?');
   const path = (rawPath.replace(/\/{2,}/g, '/').replace(/(.)\/$/, '$1')).toLowerCase();
   const query = Object.fromEntries(new URLSearchParams(rest.join('?')));
 
@@ -109,7 +124,8 @@ async function route(req, res) {
 
   const authorized = isRequestAuthorized({ query, headers: req.headers });
 
-  if (path === '/alert') {
+  // /panic is a second name for /alert. Alarms set up with it must keep working.
+  if (path === '/alert' || path === '/panic') {
     // Without a valid token, handleAlarm logs it and answers 403; skip the body.
     const raw = authorized && req.method !== 'GET' ? await readBody(req, 5 * MB) : '';
     const result = await handleAlarm({ method: req.method, query, body: parseJsonBody(raw), headers: req.headers });
@@ -131,7 +147,8 @@ async function route(req, res) {
 // so shutdown waits for this list, not just for open connections.
 const inFlight = new Set();
 
-export const server = http.createServer((req, res) => {
+// A request without a Host header is unusual, but it may still be an alarm.
+export const server = http.createServer({ requireHostHeader: false }, (req, res) => {
   const job = route(req, res)
     .catch((err) => {
       // The error's NAME only: its text can quote request data.
@@ -156,8 +173,14 @@ server.requestTimeout = 20_000;
 // Listen on 0.0.0.0, not localhost: inside a container, localhost is unreachable
 // from outside and the host's health check would fail.
 server.listen(PORT, '0.0.0.0', () => {
-  console.log(`unifi-protect-alarm-alert listening on port ${server.address().port}`);
+  console.log(`unifi-protect-alarm-alert ${appVersion()} listening on port ${server.address().port}`);
   validateConfig();
+});
+
+// A stray failed promise must not stop the app while an alert is going out. The
+// error's NAME only: its text can quote request data.
+process.on('unhandledRejection', (err) => {
+  console.error('unexpected error; the app keeps running:', err?.name || 'unknown');
 });
 
 // On a restart or deploy, let alerts that are already going out finish. The host
@@ -166,6 +189,7 @@ const SHUTDOWN_LIMIT_MS = 30_000;
 for (const sig of ['SIGTERM', 'SIGINT']) {
   process.on(sig, () => {
     console.log(`received ${sig}, finishing ${inFlight.size} request(s)`);
+    stopping = true;
     setTimeout(() => process.exit(1), SHUTDOWN_LIMIT_MS).unref();
     server.close(async () => {
       await Promise.allSettled([...inFlight]);

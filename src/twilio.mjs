@@ -7,7 +7,7 @@
 import crypto from 'node:crypto';
 import twilio from 'twilio';
 import {
-  env, whole, isPlaceholder, publicBaseUrl, toE164,
+  env, whole, isPlaceholder, publicBaseUrl, toE164, tidySender,
   TWILIO_ACCOUNT_SID, TWILIO_API_KEY_SID, TWILIO_API_KEY_SECRET, TWILIO_AUTH_TOKEN,
   TWILIO_SMS_FROM, TWILIO_CALL_FROM, TWILIO_MESSAGING_SERVICE_SID, HEARTBEAT_TO,
 } from './settings.mjs';
@@ -43,7 +43,8 @@ export function setTwilioForTest(fake) { twilioClient = fake; }
 // A Messaging Service picks the sending number for texts. Calls always use a number.
 const smsSender = TWILIO_MESSAGING_SERVICE_SID
   ? { messagingServiceSid: TWILIO_MESSAGING_SERVICE_SID }
-  : { from: TWILIO_SMS_FROM };
+  : { from: tidySender(TWILIO_SMS_FROM) };
+const callFrom = tidySender(TWILIO_CALL_FROM || TWILIO_SMS_FROM);
 
 // Only the error CODE, never the message: Twilio's text often quotes the number.
 export function safeCode(e) {
@@ -96,7 +97,7 @@ export async function notifyAll(contacts, alarmName) {
   const timeLimit = whole('CALL_TIME_LIMIT_SECONDS', 0, 14400); // cap on a connected call
   const callJobs = contacts.map((c, i) => c.call && submit('call', i, c.phone, () =>
     t.calls.create({
-      to: c.phone, from: TWILIO_CALL_FROM || TWILIO_SMS_FROM, twiml,
+      to: c.phone, from: callFrom, twiml,
       timeout: 20,                                       // stop ringing after ~20s
       ...statusCallback,
       ...(timeLimit > 0 && { timeLimit }),
