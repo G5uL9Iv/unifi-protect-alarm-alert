@@ -35,10 +35,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: docker build -t app .
-      - name: Start it locked down and check that it answers
+      - name: Start it the way the home guide does, and check that it answers
         run: |
-          docker run -d --name app -p 8080:8080 --read-only --cap-drop ALL --security-opt no-new-privileges app
+          cp .env.example .env
+          docker compose up -d --build
           curl --fail --retry 10 --retry-delay 1 --retry-all-errors http://localhost:8080/health
-          docker stop app
-          test "$(docker inspect app --format '{{.State.ExitCode}}')" = 0
+          docker compose stop
+          test "$(docker inspect unifi-protect-alarm-alert --format '{{.State.ExitCode}}')" = 0

@@ -31,4 +31,5 @@ First public release.
 
 ### Documentation
 
-- Guides for setup, hosting, settings, troubleshooting, other messaging services and the inner workings, and one for AI assistants.
+- Step-by-step guides for DigitalOcean and for your own computer, and a guide for daily use.
+- Pages on hosting, settings, troubleshooting, other messaging services and the inner workings, and a guide for AI assistants.

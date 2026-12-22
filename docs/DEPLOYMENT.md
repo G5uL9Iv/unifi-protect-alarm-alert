@@ -1,4 +1,4 @@
-# Deployment guide
+# Deployment guide: DigitalOcean
 
 From nothing to a ringing phone, using Twilio, DigitalOcean and UniFi Protect. You copy values into web forms and run a few commands. No programming.
 
@@ -21,9 +21,14 @@ From nothing to a ringing phone, using Twilio, DigitalOcean and UniFi Protect. Y
 - [Part 7: Keep it working](#part-7-keep-it-working)
 - [Updating, undoing, changing secrets](#updating-undoing-changing-secrets)
 
-Prefer to host it at home? Do Part 1, then see [Hosting](HOSTING.md#at-home), then continue at Part 4.
+**Prefer your own computer?** Do Part 1, then follow [Run it at home](DEPLOY-AT-HOME.md). It sends you back here for Parts 4 to 7.
 
-Keep your notes in a password manager. You will collect keys along the way.
+### What you need
+
+- A UniFi console with **Protect**, and a sensor, button or camera on it
+- A credit card, a photo ID and a mobile phone, for Twilio
+- Accounts at Twilio, GitHub and DigitalOcean (you create them along the way)
+- A password manager. You will collect keys, and some are shown only once.
 
 ---
 
@@ -33,16 +38,18 @@ Twilio sends the texts and places the calls.
 
 **1. Create an account** at [twilio.com](https://www.twilio.com/try-twilio) and **upgrade it to paid** by adding about $20. A trial account can only reach numbers you have verified. Turn on two-factor login.
 
-**2. Get your Primary Compliance Profile approved.** Do this first, because it takes longest. In the Console go to **Trust Hub → Profiles**.
+**2. Get your Primary Compliance Profile approved.** Do this first, because it takes longest. Since August 3, 2026, Twilio [requires it for calls to US and Canadian numbers](https://help.twilio.com/articles/42720101060379).
 
-Since August 3, 2026, Twilio [requires it for calls to US and Canadian numbers](https://help.twilio.com/articles/42720101060379), and says to allow up to 7 business days.
-
-- In the US or Canada: choose **Individual** or **Business**.
-- Anywhere else: Twilio requires a **Business** profile to call US or Canadian numbers.
+1. In the Twilio Console, open **Communications → Trust Hub → Profiles** and select **Get started**.
+2. Choose the type:
+   - **Individual Profile** for a private person in the US or Canada. Have your **photo ID** ready. You also take a selfie.
+   - **Business Profile** if you have a registered business. Outside the US and Canada, Twilio requires this type to call US or Canadian numbers.
+3. Fill in everything exactly as it appears on your ID or registration, and submit.
+4. Wait until the status is **Approved**. This often takes a few days. Twilio says to allow up to 7 business days.
 
 **3. Buy a phone number** that can do both **Voice** and **SMS**. Read step 5 first if you will text US phones. 📝 *Write down the number, as `+` and country code: `+12025550199`.*
 
-**4. Create an API key.** In the Console, open the account menu → **API keys & tokens** → **Create API key**. Choose **Standard**. (A **Restricted** key with only permission to create messages and calls is tighter still.)
+**4. Create an API key.** In the Console, open **Settings → Account settings → API keys & auth tokens → Create API key**. (Older Console: **Admin → Account management → API keys & tokens**.) Choose the type **Standard**. A **Restricted** key that may only create messages and calls is safer still, if you are comfortable setting permissions.
 
 📝 *Write down all four:*
 
@@ -61,7 +68,9 @@ Since August 3, 2026, Twilio [requires it for calls to US and Canadian numbers](
 | You have a business number (such as an EIN) | A **toll-free** number with [toll-free verification](https://help.twilio.com/articles/5377174717595), or standard A2P 10DLC. Toll-free also asks for a website with a privacy policy and terms ([checklist](https://help.twilio.com/articles/13264118705051)). |
 | Outside the US and Canada, texting your own country | Check [Twilio's rules for your country](https://www.twilio.com/en-us/guidelines/sms). |
 
-For the description, say what it really is, for example: *"Personal safety alerts. Texts two people who have agreed to receive them when an alarm sensor at my property is triggered."*
+For the Sole Proprietor route, open **Communications → Phone numbers & senders → Buy and manage**, find your number and select **Complete A2P registration**. The checklist takes you through a messaging service (create a new one), the brand and the campaign. Twilio sends a code to your mobile phone to confirm the brand. You do not need to enter the messaging service in this app.
+
+The campaign form asks how people agreed to get your texts. Describe what really happens, for example: *"I ask each person in person. They agree verbally and give me their number."* For the description, say what it really is, for example: *"Personal safety alerts. Texts two people who have agreed to receive them when an alarm sensor at my property is triggered."*
 
 **6. Limit the damage if a key ever leaks.**
 
@@ -100,11 +109,23 @@ No `openssl`, as on Windows? Use your password manager to generate 64 letters an
 <details open>
 <summary><b>In the browser</b></summary>
 
-1. In [DigitalOcean](https://cloud.digitalocean.com/apps), choose **Create App → GitHub**. Give access to **only** your fork.
-2. Pick the repository and the `main` branch. It finds the `Dockerfile` by itself.
-3. Set the size to the smallest one (512 MB, $5 a month) and **containers to 1**.
-4. Set the HTTP port to `8080`, and the health check to the path `/health`.
-5. Add the settings from step 3 below, then create the app.
+1. In [DigitalOcean](https://cloud.digitalocean.com/apps), choose **Create → App Platform**.
+2. Choose **GitHub**, and give access to **only** your fork.
+3. Pick the repository and the `main` branch, then **Next**. DigitalOcean finds the `Dockerfile` by itself.
+4. In the resource settings, select **Edit** next to each of these:
+
+   | Setting | Value |
+   |---|---|
+   | Instance size | the smallest, 512 MB, $5 a month |
+   | Containers | **1** |
+   | Public HTTP port | `8080` |
+   | Environment variables | everything from step 3 below |
+
+5. Choose a region near you, check the summary, and select **Create App**.
+
+You can also create the app first and enter the settings afterwards. Until they are complete, no alert can go out.
+
+Once the app exists, open **Settings** → your component → **Health Checks** → **Edit**. Choose **HTTP**, port `8080` and, if it asks for a path, `/health`. A new version then only goes live once it really answers.
 
 </details>
 
@@ -127,7 +148,7 @@ No `openssl`, as on Windows? Use your password manager to generate 64 letters an
 
 </details>
 
-**3. Enter your settings.** Go to your app → **Settings** → the **web** component → **Environment Variables**. Not the app-level ones: if a name exists in both places, the component's value wins, which is confusing later.
+**3. Enter your settings.** In an existing app they are under **Settings** → your component (named `web` if you used the command line) → **Environment Variables** → **Edit**. Do not use the app-level ones: if a name exists in both places, the component's value wins, which is confusing later.
 
 For each one, tick **Encrypt** and choose the scope **Run time**, so it is never visible during the build.
 
@@ -152,7 +173,7 @@ If you created the app in the browser, also add these. They do not need encrypti
 
 If you use a Twilio Messaging Service, add `TWILIO_MESSAGING_SERVICE_SID` too, and keep `TWILIO_SMS_FROM` for the calls.
 
-**4. Check it.** Save, wait for the deployment, and open **Runtime Logs**. You want:
+**4. Check it.** Save, wait a few minutes for the deployment, and open **Runtime Logs**. You want:
 
 ```
 CONFIG CHECK — all required settings present.
@@ -168,18 +189,21 @@ Any line starting with `x` says what to fix. Then open `https://YOUR-APP.ondigit
 
 In UniFi Protect, open **Alarm Manager**. For each alarm that should text and call:
 
-1. Create the alarm, or edit an existing one, and choose what triggers it.
-2. Under **Action**, add **Webhook → Custom Webhook**.
-3. **Delivery URL:** `https://YOUR-APP.ondigitalocean.app/alert?a=Front-door`
+1. Select **Create Alarm**, or edit an existing one.
+2. Choose the **Trigger**: the button, sensor or detection. Set the schedule to **Always**, unless the alarm should only work at certain hours.
+3. Choose the **Scope**: which devices it applies to.
+4. Under **Action**, keep UniFi's own notification switched on as a second path, and add **Webhook → Custom Webhook**.
+5. **Delivery URL:** `https://YOUR-APP.ondigitalocean.app/alert?a=Front-door`
 
    The name after `?a=` is what people will read and hear. Give every alarm its own. **Do not use spaces:** a web address with a space can be refused, and that alarm would be lost.
-4. Open **Advanced Settings**, keep **GET**, and add a custom header:
+6. Open **Advanced Settings**, keep **GET**, and add a custom header:
 
    | Name | Value |
    |---|---|
    | `X-Webhook-Token` | your webhook secret |
 
-5. Save.
+7. Leave **Ignore Repeated Actions** off. This app already handles repeats.
+8. Save.
 
 Menu names can differ slightly between UniFi versions.
 
@@ -209,13 +233,24 @@ Menu names can differ slightly between UniFi versions.
 2. **Put your phone on silent and do it again** after two minutes. (Sooner, and the app treats it as a repeat.) It must still ring.
 3. **Now add the other people** to `CONTACTS_JSON`, warn them, and test once more.
 
-You can also test without the sensor. This sends a real alert:
+You can also test without the sensor. This sends a real alert. (In Windows PowerShell, type `curl.exe` instead of `curl`.)
 
 ```bash
 curl -H "X-Webhook-Token: YOUR_WEBHOOK_SECRET" "https://YOUR-APP.ondigitalocean.app/alert?a=Test"
 ```
 
 Not working? See [Troubleshooting](TROUBLESHOOTING.md).
+
+**You are done when all of these are true:**
+
+- [ ] The log says `CONFIG CHECK — all required settings present.`
+- [ ] The real sensor or button causes a text **and** a call
+- [ ] The text and the call name the right alarm
+- [ ] It rings on every contact's phone while the phone is on silent
+- [ ] Every contact knows what to do, and never to reply STOP
+- [ ] The daily self-test text arrives (Part 7)
+
+[Using it](USING-IT.md) explains what to agree with your contacts, and how to change people and messages later.
 
 ---
 
