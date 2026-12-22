@@ -17,6 +17,10 @@
 - **Self-test by phone call (S).** Today it only sends a text.
 - **An alert number in the logs (S).** One short code on every log line of an alert, with times, so an alert can be followed from the press to Twilio's delivery report.
 - **Notice a missing self-test (M).** Today a person has to notice that the daily text did not arrive.
+- **Log whether a call was answered (S).** Ask Twilio for the `answered` event as well as `completed`. Today the log only shows how a call ended.
+- **Try once more when someone keeps pressing (S).** Today, a press that arrives while an earlier one is still being sent counts as a repeat, even if the earlier one then fails.
+- **Warn about landlines when the app starts (M).** Twilio's Lookup can tell that a number cannot receive texts. Today this only shows as error 30006 when an alarm fires.
+- **A limit on requests that carry the right token (S).** The cooldown limits alerts, not requests. A faulty sender could still keep the app busy.
 - **Call before texting (S).** An optional setting for people who care most about the ring. Today the texts are submitted first, without waiting for them.
 
 ## Easier to set up
@@ -41,4 +45,5 @@
 | Several copies with a shared database | More to break than it protects. UniFi's own notifications are the backup. |
 | VoIP.ms for calls | Needs a separate phone server. |
 | Free hosting that sleeps, such as DigitalOcean Functions | The first alarm would be delayed or lost while it wakes up. |
+| A password on Twilio's delivery reports, on top of the signature | The signature check already proves where a report comes from. |
 | Paid caller-name and spam-label services | Meant for calling strangers. Your contacts have saved the number. |

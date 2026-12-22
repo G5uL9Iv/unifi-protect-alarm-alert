@@ -165,6 +165,28 @@ test('alert: a Messaging Service is used for texts only', () => {
   assert.match(r.stdout, /RESULT \["MGa{32}",null,"\+12025550199"\]$/);
 });
 
+test('alert: a sender written with spaces is tidied; a short code or name is left alone', () => {
+  // Senders are read once at startup, so each needs its own process.
+  const code = `const { handleAlarm } = await import('./src/alarm.mjs');
+    const { setTwilioForTest } = await import('./src/twilio.mjs');
+    const seen = [];
+    const create = async (p) => { seen.push(p); return {}; };
+    setTwilioForTest({ messages: { create }, calls: { create } });
+    await handleAlarm({ headers: { 'x-webhook-token': '${SECRET}' } });
+    process.stdout.write('RESULT ' + JSON.stringify([seen[0].from, seen.at(-1).from]));`;
+  for (const [sms, call, expected] of [
+    ['+1 (202) 555-0199', '', '["+12025550199","+12025550199"]'],
+    ['Alarm', '+1 202-555-0198', '["Alarm","+12025550198"]'],
+    ['746581', '', '["746581","746581"]'],
+  ]) {
+    const r = spawnSync(process.execPath, ['--input-type=module', '-e', code], {
+      cwd: new URL('..', import.meta.url), encoding: 'utf8',
+      env: { ...process.env, TWILIO_SMS_FROM: sms, TWILIO_CALL_FROM: call, DEFAULT_COUNTRY_CODE: '44' },
+    });
+    assert.ok(r.stdout.endsWith('RESULT ' + expected), `${sms}: ${r.stdout}${r.stderr}`);
+  }
+});
+
 // ---- Allow-list ----------------------------------------------------------------------
 
 test('allow-list: an unlisted alarm is ignored; case and spaces do not matter', async () => {
@@ -439,6 +461,18 @@ test('config check: a texts-only setup still needs an SMS sender', () =>
   withEnv({ TWILIO_SMS_FROM: undefined, CONTACTS_JSON: '[{"phone":"+12025550101","call":false}]' }, () => {
     assert.match(checkConfig().problems.join(), /No SMS sender/);
   }));
+
+test('config check: an example sender is a problem; one without + is pointed out', async () => {
+  await withEnv({ TWILIO_SMS_FROM: '+15555550199' }, () =>
+    assert.match(checkConfig().problems.join(), /TWILIO_SMS_FROM is still an example phone number/));
+  for (const [value, noted] of [['2025550199', true], ['+1 202 555 0199', false], ['+12025550199', false]]) {
+    await withEnv({ TWILIO_CALL_FROM: value }, () => {
+      const r = checkConfig();
+      assert.equal(r.ok, true);
+      assert.equal(r.notes.some((n) => n.startsWith('TWILIO_CALL_FROM is not written as +')), noted, value);
+    });
+  }
+});
 
 test('auth: the published example secret is refused even if someone sends it', () => {
   const example = 'REPLACE_WITH_openssl_rand_hex_32';

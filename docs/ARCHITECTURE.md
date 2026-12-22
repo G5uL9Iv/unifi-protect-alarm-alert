@@ -28,7 +28,7 @@ Only `server.mjs` knows about HTTP, and only `twilio.mjs` knows about Twilio. Th
 
 ## One alarm, step by step
 
-1. `server.mjs` cleans up the address (`//Alert/` becomes `/alert`) and checks the token **before** reading the body.
+1. `server.mjs` cleans up the address (`//Alert/` becomes `/alert`; `/panic` means the same) and checks the token **before** reading the body.
 2. It reads the body, up to 5 MB and 5 seconds. UniFi can include a camera image. If the body is too big, too slow or broken, the alarm continues without it.
 3. `handleAlarm()` checks the token and the allow-list.
 4. `shouldAlert()` checks this alarm's burst window and cooldown, and starts both.
@@ -49,6 +49,7 @@ Changing one of these breaks the app in a way that is easy to miss.
 | **Compare tokens in constant time** | Otherwise response times help guess the token. | The token can be worked out. |
 | **Escape everything in a call script** | Messages and alarm names go into XML. | A name could change what the call does. |
 | **Example values never count as real** | They are public. | Anyone could trigger alerts. |
+| **`/panic` keeps working** | It is a second name for `/alert`, and existing alarms use it. | Those alarms reach nobody. |
 
 ## Timing
 
@@ -70,4 +71,5 @@ A retry after a timeout can produce a duplicate text or call, if Twilio had acce
 - Two different alarms at the same moment ring people twice. A phone that is busy with the first call may send the second to voicemail; both texts still arrive.
 - Node refuses a web address that contains a space before the app sees it. The app can only log that it happened.
 - UniFi does not document whether it retries a failed webhook. Assume it does not.
+- A press that arrives while an earlier one is still being sent counts as a repeat, even if the earlier one then fails. The press after that tries again.
 - There is no escalation if nobody answers.

@@ -32,6 +32,7 @@ Never call `/alert` or `/heartbeat` on a running app to "check" something. They 
 | Environment variables, contacts, phone numbers | `src/settings.mjs` |
 | Startup check | `src/config-check.mjs` |
 | How it runs at home, on DigitalOcean | `compose.yaml`, `.do/app.yaml` |
+| Tests on every change, check on a version tag | `.github/workflows/test.yml`, `release.yml` |
 | Every setting and default | `docs/CONFIGURATION.md` |
 | Design, timing, limits | `docs/ARCHITECTURE.md` |
 | Adding a messaging service | `docs/MESSAGING-OPTIONS.md` |
@@ -55,12 +56,14 @@ Read "Must stay true" in `docs/ARCHITECTURE.md` before changing anything in `src
 - Make the smallest change that is correct.
 - Add a test that fails without it. For a "still alerts" rule, assert that something was **sent**, not only the status code.
 - Update every document that describes the behavior: `docs/CONFIGURATION.md`, `.env.example`, and `docs/USING-IT.md`, `docs/DEPLOYMENT.md`, `docs/DEPLOY-AT-HOME.md` or `README.md` if users see it.
-- For anything users notice: raise the version in `package.json` and `package-lock.json`, and add an entry to `CHANGELOG.md`.
+- For anything users notice: raise the version in `package.json` and `package-lock.json`, and add an entry to `CHANGELOG.md`. `npm test` fails if the three disagree.
+- A release is a tag named `v` plus that version, on `main`: `git tag v1.1.0 && git push origin v1.1.0`. `.github/workflows/release.yml` then checks the tag, runs the tests and publishes the CHANGELOG entry as a GitHub release.
 - Check current Twilio, DigitalOcean and UniFi documentation instead of relying on memory. All three have changed rules that broke this project's docs before.
 - Write for a reader who runs servers but does not program. Plain words, short sentences.
 
 ## Good to know
 
+- `/panic` is a second name for `/alert`. Existing alarms use it, so keep it.
 - Each alarm name has its own burst window and cooldown (`COOLDOWN_SCOPE=global` shares one).
 - A raw space in the webhook URL never reaches `route()`: Node answers 400. `clientError` in `src/server.mjs` logs it.
 - Wiring (secret, credentials, senders) is read once at import. Everything else is read when needed. Tests rely on this: set the wiring before importing anything from `src/`, and use `withEnv()` for the rest.

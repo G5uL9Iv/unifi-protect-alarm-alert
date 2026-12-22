@@ -32,7 +32,7 @@ flowchart TD
 | `200 ignored` | The name is not in `ALARM_ALLOWLIST`. | The log shows the name it received. Add it. |
 | `400 Bad Request` | The web address contains a space. | Use `-` or `%20` in the name after `?a=`. The log says `unreadable request`. |
 | `403 forbidden` | Wrong or missing token. | Copy `WEBHOOK_SECRET` into the UniFi header again. |
-| `404 not_found` | Wrong address. | It should end in `/alert`. |
+| `404 not_found` | Wrong address. | It should end in `/alert`. If the token was right, the log says `unknown address`. |
 | `500 failed` | The settings cannot work. | Read `CONFIG CHECK`. |
 | `502 failed` | Twilio refused everything, or could not be reached. | Read the `delivery failed` lines. The next press tries again. |
 

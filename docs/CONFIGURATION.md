@@ -12,7 +12,7 @@ Lines marked 🔒 are secrets. Store them in your host's encrypted settings, nev
 | 🔒 `TWILIO_ACCOUNT_SID` | Starts with `AC`. |
 | 🔒 `TWILIO_API_KEY_SID` | Starts with `SK`. |
 | 🔒 `TWILIO_API_KEY_SECRET` | Shown once, when you create the key. |
-| 🔒 `TWILIO_SMS_FROM` | Your Twilio number, such as `+12025550199`. |
+| 🔒 `TWILIO_SMS_FROM` | Your Twilio number, written as `+`, country code, number: `+12025550199`. |
 | 🔒 `CONTACTS_JSON` | Who to alert. See below. |
 
 ### Contacts

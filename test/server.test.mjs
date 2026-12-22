@@ -37,8 +37,8 @@ test('/health answers without a token and sends nothing', async () => {
   assert.equal(sent.length, 0);
 });
 
-test('/alert and small typos in the address all alert; answers are never cached', async () => {
-  for (const path of ['/alert', '/alert/', '//alert', '/Alert', '/alert?a=Door']) {
+test('/alert, /panic and small typos in the address all alert; answers are never cached', async () => {
+  for (const path of ['/alert', '/panic', '/alert/', '//alert', '/Alert', '/alert?a=Door']) {
     resetRepeatsForTest();
     sent.length = 0;
     const r = await fetch(base + path, { headers: auth });
@@ -50,7 +50,7 @@ test('/alert and small typos in the address all alert; answers are never cached'
 });
 
 test('no token or a wrong one: 403 on every protected address, nothing sent', async () => {
-  for (const path of ['/alert', '/heartbeat']) {
+  for (const path of ['/alert', '/panic', '/heartbeat']) {
     assert.equal((await fetch(base + path)).status, 403);
     assert.equal((await fetch(base + path, { method: 'POST', body: '{}', headers: { 'x-webhook-token': 'x' } })).status, 403);
   }
@@ -94,6 +94,19 @@ test('a space in the webhook URL is refused by Node, but never silently', async 
   assert.equal(sent[0].body, 'Front door');
 });
 
+test('an unusual but readable request still alerts: full address in the request line, no Host header', async () => {
+  for (const [line, host] of [['GET http://alerts.example.com/alert?a=Door', 'Host: x\r\n'], ['GET /alert?a=Door', '']]) {
+    resetRepeatsForTest();
+    sent.length = 0;
+    const socket = net.connect(server.address().port, '127.0.0.1');
+    socket.write(`${line} HTTP/1.1\r\n${host}X-Webhook-Token: ${SECRET}\r\nConnection: close\r\n\r\n`);
+    const [answer] = await once(socket, 'data');
+    socket.destroy();
+    assert.match(String(answer), /^HTTP\/1\.1 200 /, line);
+    assert.equal(sent[0]?.body, 'Door', line);
+  }
+});
+
 test('/twilio-status: caller-supplied text cannot forge log lines', async () => {
   const lines = [];
   const { log, error } = console;
@@ -108,25 +121,64 @@ test('/twilio-status: caller-supplied text cannot forge log lines', async () => 
   assert.deepEqual(lines, ['twilio-status (unverified): unknown sid=']);
 });
 
-test('shutdown waits for an alert in progress, even if UniFi has hung up', async () => {
+// Starts the app in its own process with a fake Twilio whose sends take `ms`.
+// `extra` is run inside every send. The process is stopped when the test ends,
+// even if the test fails half way.
+async function startApp(t, ms, extra = '') {
   const code = `
     const { setTwilioForTest } = await import('./src/twilio.mjs');
-    const create = () => new Promise((r) => setTimeout(() => r({}), 1200));
+    const create = () => { ${extra}; return new Promise((r) => setTimeout(() => r({}), ${ms})); };
     setTwilioForTest({ messages: { create }, calls: { create } });
     const { server } = await import('./src/server.mjs');
     server.on('listening', () => console.log('PORT=' + server.address().port));`;
   const child = spawn(process.execPath, ['--input-type=module', '-e', code], { cwd: new URL('..', import.meta.url), env: process.env });
-  let out = '';
-  child.stdout.on('data', (d) => { out += d; });
-  const until = async (re) => {
-    for (let i = 0; i < 100; i++) { const m = re.exec(out); if (m) return m; await new Promise((r) => setTimeout(r, 50)); }
-    throw new Error('timed out: ' + out);
+  t.after(() => child.kill('SIGKILL'));
+  const app = { child, out: '' };
+  child.stdout.on('data', (d) => { app.out += d; });
+  child.stderr.on('data', (d) => { app.out += d; });
+  app.until = async (re) => {
+    for (let i = 0; i < 100; i++) { const m = re.exec(app.out); if (m) return m; await new Promise((r) => setTimeout(r, 50)); }
+    throw new Error('timed out: ' + app.out);
   };
-  const port = (await until(/PORT=(\d+)/))[1];
-  const req = http.get(`http://127.0.0.1:${port}/alert`, { headers: auth });
+  app.port = (await app.until(/PORT=(\d+)/))[1];
+  return app;
+}
+
+test('shutdown waits for an alert in progress, even if UniFi has hung up', async (t) => {
+  const app = await startApp(t, 1200);
+  assert.match(app.out, /unifi-protect-alarm-alert \d+\.\d+\.\d+ listening/, 'the startup line shows the version');
+  const req = http.get(`http://127.0.0.1:${app.port}/alert`, { headers: auth });
   req.on('error', () => {});
-  setTimeout(() => { req.destroy(); child.kill('SIGTERM'); }, 300);
-  const [exitCode] = await once(child, 'exit');
+  setTimeout(() => { req.destroy(); app.child.kill('SIGTERM'); }, 300);
+  const [exitCode] = await once(app.child, 'exit');
   assert.equal(exitCode, 0);
-  assert.match(out, /ALERT handled/);
+  assert.match(app.out, /ALERT handled/);
+});
+
+test('shutdown is not held up by a caller that keeps its connection open', async (t) => {
+  const app = await startApp(t, 600);
+  const agent = new http.Agent({ keepAlive: true });
+  const answered = new Promise((resolve, reject) => {
+    http.get(`http://127.0.0.1:${app.port}/alert`, { agent, headers: auth }, (res) => {
+      res.resume();
+      res.on('end', () => resolve(res.statusCode));
+    }).on('error', reject);
+  });
+  setTimeout(() => app.child.kill('SIGTERM'), 200);
+  const started = Date.now();
+  const [exitCode] = await once(app.child, 'exit');
+  agent.destroy();
+  assert.equal(await answered, 200, 'the caller still gets its answer');
+  assert.equal(exitCode, 0);
+  assert.ok(Date.now() - started < 3000, 'it stopped as soon as the alert was done');
+});
+
+test('a stray error elsewhere does not stop an alert that is going out, and is not quoted', async (t) => {
+  const app = await startApp(t, 300, `Promise.reject(new Error('stray +12025550101'))`);
+  const r = await fetch(`http://127.0.0.1:${app.port}/alert`, { headers: auth });
+  assert.equal((await r.json()).status, 'sent');
+  app.child.kill('SIGTERM');
+  await once(app.child, 'exit');
+  assert.match(app.out, /unexpected error; the app keeps running: Error/);
+  assert.ok(!app.out.includes('12025550101'), app.out);
 });
