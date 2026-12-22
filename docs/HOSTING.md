@@ -18,7 +18,7 @@ Hosting prices checked December 2026. Twilio costs the same everywhere.
 | Host | Cost | Changes needed | Notes |
 |---|---|---|---|
 | **DigitalOcean App Platform** | $5/month | none | The [deployment guide](DEPLOYMENT.md) uses this. HTTPS included. |
-| **Your own hardware** | $0 plus power | none | NAS, mini PC, Raspberry Pi. See below. |
+| **Your own hardware** | $0 plus power | none | NAS, mini PC, Raspberry Pi. See [Run it at home](DEPLOY-AT-HOME.md). |
 | **Render**, paid | $7/month | none | The free plan sleeps. Do not use it for alarms. |
 | **Fly.io** | about $2 to $4/month | its own settings file | By default it runs two copies and lets them sleep. Turn both off. |
 | **Google Cloud Run** | not priced | none | Needs minimum 1 and maximum 1 instance. Can briefly run two during a deployment. |
@@ -29,20 +29,16 @@ Only DigitalOcean has been used in production. "None" for the others is based on
 
 ## At home
 
-If your power or internet is down, UniFi cannot reach a cloud host either, so running at home adds little extra risk. UniFi can also call the app over your own network, so nothing has to be open to the internet.
+[Run it at home](DEPLOY-AT-HOME.md) has the full steps.
 
-```bash
-docker run -d --name unifi-protect-alarm-alert --restart unless-stopped \
-  --env-file .env -p 8080:8080 \
-  --read-only --cap-drop ALL --security-opt no-new-privileges \
-  unifi-protect-alarm-alert
-```
+## On another host
 
-The UniFi address is then `http://IP-OF-THIS-COMPUTER:8080/alert?a=NAME`. Use plain `http` only inside a network you trust, because the token is not encrypted.
-
-- Without a public address, Twilio cannot report failed deliveries to the app. Alerts still go out.
-- Nobody restarts the computer for you. Schedule the daily self-test on a **different** machine, and treat a missing text as a fault.
-- To make it reachable from outside, put an HTTPS proxy such as Caddy in front. Do not open port 8080 to the internet.
+1. Let the host build the `Dockerfile`, and set the port to `8080`. Many hosts set `PORT` themselves, which works too.
+2. Set the number of copies to exactly 1, and switch off sleeping and automatic scaling.
+3. Use `/health` for the health check.
+4. Give the app at least **40 seconds** to stop. It needs up to 30 to finish an alert.
+5. Enter the [settings](CONFIGURATION.md) as secrets. Set `PUBLIC_BASE_URL` to the app's `https` address.
+6. Continue with [Part 4](DEPLOYMENT.md#part-4-unifi) of the deployment guide.
 
 ## Could it run on Cloudflare Workers?
 

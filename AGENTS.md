@@ -31,6 +31,7 @@ Never call `/alert` or `/heartbeat` on a running app to "check" something. They 
 | Sending, retries, delivery reports, error explanations | `src/twilio.mjs` |
 | Environment variables, contacts, phone numbers | `src/settings.mjs` |
 | Startup check | `src/config-check.mjs` |
+| How it runs at home, on DigitalOcean | `compose.yaml`, `.do/app.yaml` |
 | Every setting and default | `docs/CONFIGURATION.md` |
 | Design, timing, limits | `docs/ARCHITECTURE.md` |
 | Adding a messaging service | `docs/MESSAGING-OPTIONS.md` |
@@ -53,7 +54,7 @@ Read "Must stay true" in `docs/ARCHITECTURE.md` before changing anything in `src
 
 - Make the smallest change that is correct.
 - Add a test that fails without it. For a "still alerts" rule, assert that something was **sent**, not only the status code.
-- Update every document that describes the behavior: `docs/CONFIGURATION.md`, `.env.example`, and `docs/DEPLOYMENT.md` or `README.md` if users see it.
+- Update every document that describes the behavior: `docs/CONFIGURATION.md`, `.env.example`, and `docs/USING-IT.md`, `docs/DEPLOYMENT.md`, `docs/DEPLOY-AT-HOME.md` or `README.md` if users see it.
 - For anything users notice: raise the version in `package.json` and `package-lock.json`, and add an entry to `CHANGELOG.md`.
 - Check current Twilio, DigitalOcean and UniFi documentation instead of relying on memory. All three have changed rules that broke this project's docs before.
 - Write for a reader who runs servers but does not program. Plain words, short sentences.

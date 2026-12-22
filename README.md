@@ -27,7 +27,7 @@ flowchart LR
 | want a phone to ring for a UniFi alarm, with as little to run as possible | this is for you |
 | already run Home Assistant or HomeKit and are happy with it | add a Twilio step there instead |
 | only need a push notification | use UniFi's own, or [Pushover or ntfy](docs/MESSAGING-OPTIONS.md) |
-| need guaranteed response or certified monitoring | hire a monitoring service |
+| need someone to respond and send help | use professional monitoring. Since Protect 7.4, UniFi offers this in the US through [Noonlight](https://blog.ui.com/article/introducing-protect-7-4) |
 | need software that someone supports | choose another product; nobody supports this one |
 
 **What it costs:** hosting from $0 (your own hardware) to $5 a month (DigitalOcean), plus Twilio: a phone number and a few cents per alert. US texting also has registration fees; see the [guide](docs/DEPLOYMENT.md#part-1-twilio).
@@ -50,10 +50,8 @@ You need Docker and a Twilio account with a phone number.
 git clone ADDRESS-FROM-THE-GREEN-CODE-BUTTON unifi-protect-alarm-alert
 cd unifi-protect-alarm-alert
 cp .env.example .env          # open .env and fill it in
-docker build -t unifi-protect-alarm-alert .
-docker run -d --name unifi-protect-alarm-alert --restart unless-stopped \
-  --env-file .env -p 8080:8080 unifi-protect-alarm-alert
-docker logs unifi-protect-alarm-alert
+docker compose up -d --build
+docker compose logs
 ```
 
 The log should say `CONFIG CHECK — all required settings present.` If not, it lists what to fix. Then send yourself a real alert:
@@ -73,10 +71,16 @@ curl -H "X-Webhook-Token: YOUR_WEBHOOK_SECRET" "http://localhost:8080/alert?a=Te
 
 ## Set it up properly
 
-1. **[Deployment guide](docs/DEPLOYMENT.md):** Twilio, DigitalOcean, UniFi, testing, step by step. No programming needed.
-2. **[Hosting options](docs/HOSTING.md):** run it at home or on another host.
-3. **[All settings](docs/CONFIGURATION.md)**
-4. **[Troubleshooting](docs/TROUBLESHOOTING.md)**
+No programming needed. Each guide goes step by step, from the Twilio account to a tested alarm.
+
+| I want to... | Read |
+|---|---|
+| run it in the cloud, with the least to look after ($5 a month) | **[Deploy on DigitalOcean](docs/DEPLOYMENT.md)** |
+| run it on my own computer or NAS (free) | **[Run it at home](docs/DEPLOY-AT-HOME.md)** |
+| use another host | [Hosting options](docs/HOSTING.md) |
+| change people and messages, pause it, read the log | **[Using it](docs/USING-IT.md)** |
+| look up a setting | [All settings](docs/CONFIGURATION.md) |
+| find out why it does not work | [Troubleshooting](docs/TROUBLESHOOTING.md) |
 
 ### Point UniFi at it
 

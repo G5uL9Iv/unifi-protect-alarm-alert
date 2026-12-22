@@ -1,6 +1,6 @@
 # Troubleshooting
 
-Start with the logs. (DigitalOcean: your app → **Runtime Logs**. Docker: `docker logs unifi-protect-alarm-alert`.)
+Start with the logs. (DigitalOcean: your app → **Runtime Logs**. At home: `docker compose logs`.) [Using it](USING-IT.md#read-the-log) explains the lines.
 
 ## 1. Is the app configured?
 
@@ -43,7 +43,8 @@ The alarm never reached the app.
 1. Open `https://YOUR-APP/health` in a browser. It should say `ok`.
 2. Check the address in UniFi, that it contains no spaces, and that the alarm is switched on.
 3. Use UniFi's **Test Alarm**. If that works but the real alarm does not, the problem is the sensor, its battery, or the alarm's trigger or schedule.
-4. If the app is on your network, check that the UniFi console can reach that computer.
+4. If the app runs at home, check that the computer is on, still has the same address, and that its firewall allows port 8080. Open `http://ITS-ADDRESS:8080/health` from another computer.
+5. If your Protect has arming, check whether this alarm only works when armed.
 
 UniFi has its own **Ignore Repeated Actions** option, separate from this app's cooldown. It can also swallow a second test.
 

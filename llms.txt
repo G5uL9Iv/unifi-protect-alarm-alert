@@ -6,6 +6,8 @@
 
 - [README](README.md): what it does, who it is for, quick start
 - [Deployment guide](docs/DEPLOYMENT.md): Twilio, DigitalOcean and UniFi, step by step
+- [Run it at home](docs/DEPLOY-AT-HOME.md): the same with Docker Compose on your own computer
+- [Using it](docs/USING-IT.md): contacts, messages, examples, pausing, reading the log
 - [Settings](docs/CONFIGURATION.md): every environment variable and its default
 - [Hosting](docs/HOSTING.md): home, DigitalOcean, Render, Fly.io, Cloud Run, Cloudflare Workers
 - [Troubleshooting](docs/TROUBLESHOOTING.md): answers, log lines and Twilio error codes

@@ -1,0 +1,22 @@
+# Runs the app on your own computer. See docs/DEPLOY-AT-HOME.md.
+#
+#   docker compose up -d --build     start, or apply a change
+#   docker compose logs -f           watch the log
+#   docker compose down              stop
+services:
+  alert:
+    build: .
+    image: unifi-protect-alarm-alert
+    container_name: unifi-protect-alarm-alert   # one copy only: recent alerts are kept in memory
+    env_file: .env
+    ports:
+      - "8080:8080"             # left: port on your computer; right: leave as it is
+    restart: unless-stopped     # also starts again after a crash or a reboot
+    stop_grace_period: 40s      # let an alert that is being sent finish
+    # Keep the app locked in: it needs no special rights and writes no files.
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    logging:
+      driver: json-file
+      options: { max-size: "5m", max-file: "3" }

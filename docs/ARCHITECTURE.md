@@ -22,6 +22,7 @@ flowchart LR
 | `test/` | Tests with a fake Twilio: `alarm.test.mjs` for the decisions, `server.test.mjs` for the web server. |
 | `Dockerfile` | Builds the container. |
 | `.do/app.yaml` | Creates the app on DigitalOcean. |
+| `compose.yaml` | Runs the app on your own computer. |
 
 Only `server.mjs` knows about HTTP, and only `twilio.mjs` knows about Twilio. That is what makes testing possible without sending anything.
 
@@ -56,7 +57,7 @@ Changing one of these breaks the app in a way that is easy to miss.
 | One attempt at Twilio | 8 | `src/twilio.mjs` |
 | Three attempts, with pauses | 26 | `src/twilio.mjs` |
 | App finishes sending when told to stop | 30 | `src/server.mjs` |
-| Host waits before forcing a stop | 40 | `.do/app.yaml` |
+| Host waits before forcing a stop | 40 | `.do/app.yaml`, `compose.yaml` |
 
 Each must be longer than the one above it.
 
