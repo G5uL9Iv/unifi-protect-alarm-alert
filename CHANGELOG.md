@@ -2,6 +2,27 @@
 
 Versions follow [Semantic Versioning](https://semver.org/).
 
+## 1.1.0 (2026-12-22)
+
+### Fixed: alarms that could be lost
+
+- A Twilio number written with spaces or dashes, such as `+1 202 555 0199`, was passed to Twilio as it was, although Twilio asks for the plain form. A refused sender means nobody is reached. It is now tidied like the contacts' numbers. The startup check points out a sender it cannot read, and refuses the example number.
+- A request sent through a proxy, with the whole address in its first line, got `404` instead of alerting.
+- A request without a `Host` header was refused before the app saw it.
+- An unexpected error elsewhere in the app could stop it while an alert was going out. It is now logged, by name only, and the app keeps running.
+
+### Added
+
+- `/panic` does the same as `/alert`. Alarms that were set up with that address before the first public release keep working.
+- The first log line shows the version.
+- A `Release` workflow: pushing a tag such as `v1.1.0` checks that the tag, `package.json` and this file agree, runs the tests, and publishes this entry as a GitHub release. The tests also check that the version is the same everywhere.
+
+### Changed
+
+- When told to stop, the app no longer waits up to 5 extra seconds for a caller that keeps its connection open.
+- The container test also checks that the example settings file is read correctly.
+- Roadmap: more ideas carried over from earlier notes.
+
 ## 1.0.0 (2026-12-22)
 
 First public release.

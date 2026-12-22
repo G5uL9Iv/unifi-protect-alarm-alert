@@ -40,5 +40,9 @@ jobs:
           cp .env.example .env
           docker compose up -d --build
           curl --fail --retry 10 --retry-delay 1 --retry-all-errors http://localhost:8080/health
+          # The example contacts must arrive as valid JSON, not mangled on the way in.
+          sleep 2
+          docker compose logs --no-log-prefix | tee app.log
+          grep -q "Contact 2 still has an example phone number" app.log
           docker compose stop
           test "$(docker inspect unifi-protect-alarm-alert --format '{{.State.ExitCode}}')" = 0

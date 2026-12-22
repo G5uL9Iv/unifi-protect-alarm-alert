@@ -1,6 +1,6 @@
 {
   "name": "unifi-protect-alarm-alert",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Self-hosted webhook that turns UniFi Protect alarms into text messages and phone calls through Twilio. No Home Assistant or other hub needed.",
   "keywords": ["unifi", "unifi-protect", "ubiquiti", "alarm-manager", "webhook", "twilio", "sms", "voice-call", "phone-alerts", "panic-button", "self-hosted", "homelab"],
   "private": true,
